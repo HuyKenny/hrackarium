@@ -1035,5 +1035,21 @@
   },
   "title": "První telefon pro dítě: kdy, jaký a za kolik",
   "date": "2026-11-25"
+ },
+ {
+  "slug": "pocitac-pro-skolaka",
+  "h1": "Počítač pro školáka: notebook, nebo sestava, a kolik dát",
+  "related": [
+   "/naucne/roboti-a-programovani/",
+   "/elektronika/",
+   "/naucne/"
+  ],
+  "rules": {
+   "cat": [
+    "naucne/roboti-a-programovani"
+   ]
+  },
+  "title": "Počítač pro školáka: notebook, nebo sestava?",
+  "date": "2026-11-29"
  }
 ]
