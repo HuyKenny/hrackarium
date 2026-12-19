@@ -592,6 +592,21 @@
    "lw": 312,
    "lh": 120,
    "logo_src": 22533
+  },
+  {
+   "id": "alza",
+   "name": "Alza.cz",
+   "domain": "alza.cz",
+   "network": "alza",
+   "feed_key": "alza",
+   "match_only": true,
+   "no_images": true,
+   "budget": 900,
+   "note": "19. 12. 2026: match_only = only adds an offer to products we already have (EAN, else set number); never creates a product, name or photo. Link = Kenny's idp 9648 / banner 145720.",
+   "color": "#1D3D86",
+   "logo": "/img/shops/alza.webp",
+   "lw": 337,
+   "lh": 120
   }
  ]
 }

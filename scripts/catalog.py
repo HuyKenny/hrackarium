@@ -77,10 +77,12 @@ def load_offers(shops):
     out, dropped = [], Counter()
     full = full_mode()
     for s in shops:
-        p = (RAW if full else WEEKLY) / f"{s['id']}.jsonl.gz"
+        only_match = bool(s.get("match_only"))
+        # match_only shops never change the range, so they always come from today's feed (prices fresh every day)
+        p = (RAW if full or only_match else WEEKLY) / f"{s['id']}.jsonl.gz"
         if not p.exists():
             continue
-        over = {} if full else todays_prices(RAW / f"{s['id']}.jsonl.gz")
+        over = {} if full or only_match else todays_prices(RAW / f"{s['id']}.jsonl.gz")
         with gzip.open(p, "rt", encoding="utf-8") as f:
             for line in f:
                 r = json.loads(line)
@@ -88,6 +90,13 @@ def load_offers(shops):
                 if o:
                     r["p"], r["was"], r["go"] = o[0], o[1], o[2]
                     r["url"] = o[3] or r.get("url")
+                if only_match:                      # attach() only: the matched product keeps its own category, name and photos
+                    price = float(r.get("p") or 0)
+                    ean, setno = norm_ean(r.get("ean")), X.set_number(r, X.brand_of(r) or "")
+                    if price > 0 and r.get("go") and (ean or setno):
+                        out.append({"shop": s["id"], "oid": r["id"], "ean": ean, "setno": setno, "match_only": True,
+                                    "price": round(price), "was": round(float(r.get("was") or 0)), "url": r.get("url") or "", "go": r["go"]})
+                    continue
                 cat = X.classify(r) or (shop_fallback(s, r))
                 if not cat:
                     dropped[s["id"]] += 1
@@ -175,6 +184,7 @@ def cluster(offers, shop_rank):
                 if u and u != img and u not in imgs:
                     imgs.append(u)
         products.append({
+            "_keys": ["e:" + e for e in eans] + ["s:" + x for x in sets],
             "id": pid, "name": name, "brand": brands.most_common(1)[0][0] if brands else "", "ean": eans[0] if eans else "",
             "cat": cat, "age": min(ages) if ages else None, "sex": sexes.pop() if len(sexes) == 1 else "", "desc": desc,
             "img": img, "imgs": imgs[:6], "dry": " ".join(o["title"] for o in offs).lower(),
@@ -185,6 +195,37 @@ def cluster(offers, shop_rank):
             "lic": X.licences_of(name),
         })
     return products
+
+
+MATCH_RATIO = (0.35, 3.0)    # measured 19. 12. 2026 on Alza: 0.7-1.5x for 92 %, outliers were pack sizes and wrong matches
+
+
+def attach(products, extra, shop_rank):
+    """match_only offers (Alza) join a product we already have — by EAN, or by set number only when the offer has no EAN.
+    They never create a product, never merge two of ours and never touch name/category/photos/pid. Returns {shop: attached}."""
+    by_key = {}
+    for p in products:
+        for k in p.pop("_keys", ()):
+            by_key.setdefault(k, p)
+    best = {}
+    for o in sorted(extra, key=lambda o: o["price"]):
+        p = by_key.get("e:" + o["ean"]) if o["ean"] else by_key.get("s:" + o["setno"]) if o["setno"] else None
+        if p is not None:
+            best.setdefault((p["id"], o["shop"]), (p, o))
+    got = Counter()
+    for p, o in best.values():
+        if any(x["shop"] == o["shop"] for x in p["offers"]):
+            continue
+        # one EAN, another pack (1 balloon vs 50) or a wrong set: off by more than this from our shops' median is not the same offer
+        ratio = o["price"] / statistics.median(x["price"] for x in p["offers"])
+        if not MATCH_RATIO[0] <= ratio <= MATCH_RATIO[1]:
+            got["_price_mismatch"] += 1
+            continue
+        p["offers"].append({"shop": o["shop"], "price": o["price"], "was": o["was"], "go": o["go"], "url": o["url"]})
+        p["offers"].sort(key=lambda x: (x["price"], shop_rank.get(x["shop"], 99)))
+        p["price"] = p["offers"][0]["price"]
+        got[o["shop"]] += 1
+    return dict(got)
 
 
 def sanity(products):

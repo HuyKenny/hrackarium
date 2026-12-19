@@ -174,7 +174,11 @@ def main():
     if not offers:
         sys.exit("no offers — refusing to build an empty site")
     log(f"{len(offers)} toy offers; not toys / unclassified: {dict(dropped)}")
-    products = C.cluster(offers, rank)
+    extra = [o for o in offers if o.get("match_only")]          # Alza: only joins products we already have
+    products = C.cluster([o for o in offers if not o.get("match_only")], rank)
+    attached = C.attach(products, extra, rank)
+    if extra:
+        log(f"match-only offers: {len(extra)} loaded, attached to our products: {attached}")
     bad = C.sanity(products)
     products = [p for p in products if p["offers"]]
     go_tpl, _go_stats = GL.local_go(products)

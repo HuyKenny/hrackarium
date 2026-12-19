@@ -313,7 +313,23 @@ def ap_offers(shop):
         yield from xml_offers(shop, cached(url), link_of)
 
 
-SOURCES = {"cj": cj_offers, "ehub": ehub_offers, "dognet": dognet_offers, "affiliateport": ap_offers}
+ALZA_IDP, ALZA_BANNER = "9648", "145720"   # public: Kenny's Alza affiliate id, part of every Alza link
+
+
+def alza_offers(shop):
+    """Alza.cz own affiliate feed (Google RSS). The feed's links carry someone else's idp: keep the bare product URL and add ours.
+    match_only shop: the build only attaches these offers to products we already have, so description and extra photos are dropped."""
+    def link_of(u):
+        plain = u.split("?", 1)[0].split("#", 1)[0]
+        return plain, f"{plain}?idp={ALZA_IDP}&banner_id={ALZA_BANNER}"
+    for url in feed_urls(shop):
+        for rec in xml_offers(shop, cached(url), link_of):
+            if on_domain(shop, rec["url"]):
+                rec["d"], rec["imgs"] = "", []
+                yield rec
+
+
+SOURCES = {"cj": cj_offers, "ehub": ehub_offers, "dognet": dognet_offers, "affiliateport": ap_offers, "alza": alza_offers}
 
 
 def count_lines(p):
