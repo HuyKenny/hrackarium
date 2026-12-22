@@ -1323,6 +1323,7 @@
 /zvirata-z-pralesa-4cm-plastove-figurky-zviratka-divoka-set-12ks-v-sacku/ /figurky-a-zviratka/akcni/ 301
 /zviratko-dinosaurus-42-56cm-velky-praveky-jester-6-druhu-plast/ /figurky-a-zviratka/dinosauri/ 301
 /zviratko-dinosaurus-zoolandia-37-40cm-mekke-telo-4-druhy-plast/ /figurky-a-zviratka/dinosauri/ 301
+/figurky-a-zviratka/page/5/ /figurky-a-zviratka/ 301
 # --- product URLs from the 404 logs (scripts/legacy_gone.py) ---
 /squishmallows-pejsek-cooper-30-cm/ /plysaci/ 301
 /squishmallows-pavouk-cheryl/ /plysaci/ 301
