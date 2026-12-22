@@ -21,7 +21,9 @@ WEEKLY = APP / "data/weekly"   # offers frozen by the last weekly (full) run: th
 STATE = APP / "data/state"
 TODAY = date.today()
 DAY = TODAY.toordinal()
-GONE_DAYS = 45            # an out-of-stock product keeps its page ("momentálně nedostupné") this long, then 404
+GONE_DAYS = 45            # an out-of-stock product keeps its page ("momentálně nedostupné") this long, then a redirect stub
+REDIRECT_DAYS = 365       # ... then its URL is an instant redirect to its category this long (Kenny 22. 12. 2026), then 404
+REDIRECT_CAP = int(os.environ.get("HRK_REDIRECT_CAP", "20000"))   # stubs are files (Worker file limit): newest kept, oldest drop first
 HISTORY_DAYS = 120
 
 
@@ -334,15 +336,26 @@ def collect_study_data(products, state):
 
 def gone_products(products, state, last_seen_snapshot):
     """Products that disappeared keep a "momentálně nedostupné" page for GONE_DAYS (search engines and links keep
-    working; the page points to similar toys), then they 404."""
+    working; the page points to similar toys). After that their URL becomes a redirect stub to the category for
+    REDIRECT_DAYS: state["moved"] = {slug: [category, first stub day]}, at most REDIRECT_CAP (oldest drop first)."""
     gone = state.setdefault("gone", {})
+    moved = state.setdefault("moved", {})
     live = {p["id"] for p in products}
     for pid, snap in last_seen_snapshot.items():
         if pid not in live and pid not in gone:
             gone[pid] = dict(snap, day=DAY)
     for pid in list(gone):
-        if pid in live or gone[pid]["day"] < DAY - GONE_DAYS:
+        if pid in live:
             gone.pop(pid)
+        elif gone[pid]["day"] < DAY - GONE_DAYS:
+            g = gone.pop(pid)
+            moved[g["slug"]] = [g["cat"], DAY]
+    live_slugs = {p["slug"] for p in products}
+    for s in [s for s, (_, d) in moved.items() if s in live_slugs or d < DAY - REDIRECT_DAYS]:
+        moved.pop(s)
+    if len(moved) > REDIRECT_CAP:
+        for s in sorted(moved, key=lambda s: moved[s][1])[:len(moved) - REDIRECT_CAP]:
+            moved.pop(s)
     state["snap"] = {p["id"]: {"slug": p["slug"], "name": p["name"], "brand": p["brand"], "cat": p["cat"], "img": p["img"],
                                "price": p["price"]} for p in products if p.get("page")}
     return gone

@@ -94,6 +94,8 @@ def main():
                     shutil.move(str(p), d / "produkt" / p.name)
             shutil.copy(DIST / "404.html", d / "404.html")
             shutil.copy(DIST / "_headers", d / "_headers")
+            if (DIST / "_redirects").exists():      # product 301s (/produkt/<old slug>/ -> category) are answered by the shard
+                shutil.copy(DIST / "_redirects", d / "_redirects")
             shard_dirs.append((f"hrackarium-s{i:02d}", d, chars))
             moved += count(d)
             if count(DIST) <= LIMIT:

@@ -388,6 +388,8 @@ def main():
               "/*.xml\n  Cache-Control: public, max-age=3600\n"
               "/\n" + html_cache + preload + "/*/\n" + html_cache + preload +
               "/*\n" + sec + csp + noidx)
+    stubs = redirect_stubs(out, state.get("moved", {}))
+    log(f"redirect stubs: {stubs} dead product URLs -> their category (cap {C.REDIRECT_CAP})")
     out.write("_redirects", redirects_file(out.seen))
     if INDEXNOW_KEY:
         out.write(f"{INDEXNOW_KEY}.txt", INDEXNOW_KEY)
@@ -401,12 +403,52 @@ def main():
     (APP / "data/state/changed.txt").write_text("\n".join(out.changed))
     report = {"at": time.strftime("%Y-%m-%d %H:%M"), "env": ENV, "files": out.files, "products": len(products), "multi_shop": multi,
               "product_pages": sum(1 for p in products if p["page"]), "indexable_products": sum(1 for p in products if p["page"] and p["index"]),
-              "gone_pages": len(gone), "categories": len(by_cat), "brands": len(brand_pages), "lego_series": len(series_pages),
+              "gone_pages": len(gone), "redirect_stubs": stubs, "categories": len(by_cat), "brands": len(brand_pages), "lego_series": len(series_pages),
               "characters": len(lic_pages), "gift_pages": len(gift), "changed": len(out.changed), "shops": present,
               "per_shop": dict(Counter(o["shop"] for p in products for o in p["offers"]))}
     json.dump(report, open(APP / "data/state/build-report.json", "w"), indent=1)
     log(json.dumps(report, ensure_ascii=False))
     log(f"built {out.files} files in {time.time() - t0:.0f}s")
+
+
+def stub_target(cat, slug, seen):
+    """The nearest built listing for a dead product: its category, else the parent category; a category that
+    is gone from the taxonomy is re-derived from the slug words. Never the home page: the last resort is /kategorie/."""
+    k = cat if cat in X.TREE else X.classify({"t": slug.replace("-", " ")})
+    while k and k in X.TREE:
+        if f"/{k}/" in seen:
+            return f"/{k}/", cat_name(k)
+        k = X.TREE[k][1]
+    return "/kategorie/", "Všechny kategorie"
+
+
+def redirect_stub(to, name):
+    """Instant meta refresh = a permanent redirect for Google; canonical to the target, noindex, no script (CSP hashes)."""
+    return ('<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Přesunuto' + SUFFIX + '</title><meta name="robots" content="noindex">'
+            f'<link rel="canonical" href="{E(BASE + to)}"><meta http-equiv="refresh" content="0;url={E(to)}"></head>'
+            f'<body><p>Tahle hračka už v nabídce není. Pokračujte na <a href="{E(to)}">{E(name)}</a>.</p></body></html>')
+
+
+def redirect_stubs(out, moved):
+    """Dead product URLs -> a tiny redirect page to the category (Kenny 22. 12. 2026: never a 404 for a product that was
+    on the site). Sources: data/gone-legacy.tsv (old product URLs from the 404 logs, scripts/legacy_gone.py) and
+    state["moved"] (catalogue products past GONE_DAYS, newest first). Not in sitemaps, not in listings, not in the
+    hash/lastmod state (written with out.write, not out.page); deploy.py shards them with the other /produkt/ pages.
+    The legacy URLs go first: they are real 404s with crawler traffic, catalogue products fill the rest of the cap."""
+    legacy = APP / "data/gone-legacy.tsv"
+    rows = [tuple(l.split("\t")[:2]) for l in legacy.read_text().splitlines() if l.strip() and not l.startswith("#")] if legacy.exists() else []
+    rows += [(s, v[0]) for s, v in sorted(moved.items(), key=lambda kv: -kv[1][1])]
+    n, done = 0, set()
+    for slug, cat in rows:
+        path = f"/produkt/{slug}/"
+        if n >= C.REDIRECT_CAP:
+            break
+        if path in out.seen or slug in done or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,200}", slug):
+            continue
+        done.add(slug)
+        out.write(path + "index.html", redirect_stub(*stub_target(cat, slug, out.seen)))
+        n += 1
+    return n
 
 
 def unlink_missing(seen):
@@ -441,6 +483,8 @@ def redirects_file(seen):
         src_seen.add(src)
         if to not in seen and (to.startswith("/darek-pro-") or to.startswith("/hracky-")):
             to = "/darky/" if to.startswith("/darek") else "/postavicky/"
+        if to not in seen and to.strip("/") in X.TREE:       # a category that left: nearest listing (taxonomy parent), never home
+            to = stub_target(to.strip("/"), src.strip("/").split("/")[-1], seen)[0]
         while to != "/" and to not in seen and not to.endswith((".xml", ".txt")):      # sitemap_index.xml etc. are files, not pages
             to = to.rstrip("/").rsplit("/", 1)[0] + "/"
         rules.append(f"{src} {to} {code}")
