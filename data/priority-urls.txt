@@ -1,0 +1,10 @@
+# Product URLs with outside evidence (GSC impressions in 120 days, hits in the 404 logs). build.py keeps their page when the product is
+# live and gives them a 301 to the category when it is gone, even when the Workers Free file budget is tight. Refreshed from the workspace
+# (GSC + reports/404-*), 22. 12. 2026.
+/produkt/budete-mi-chybet-az-tu-nebudu-skutecny-boj-s-rakovinou-a-touhou-vsechno-vzdat/	404 hits=2
+/produkt/cesky-jazyk-3-pro-zs-ucebnice-2/	404 hits=2
+/produkt/ja-emilie-schindlerova/	404 hits=2
+/produkt/lego-friends-41124-pece-o-stenatka-v-heartlake/	gsc impr=1
+/produkt/lego-friends-42652-dum-pratelstvi-na-strome/	gsc impr=1
+/produkt/mesicni-ohen-gamebook/	404 hits=1
+/produkt/penove-puzzle-vesnice-9-ks/	404 hits=1

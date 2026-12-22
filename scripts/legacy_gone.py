@@ -9,7 +9,7 @@ dead URLs got redirect pages) -> the category their words classify into. Only co
 --redirects: real 301 rules in a marked block of data/redirects.txt (build.py redirects_file skips a source that is a live
              page again and sends a rule whose category left to the nearest listing). Capped at MAX_RULES and so that the
              file keeps well under the 2 000 static rules Cloudflare allows.
-default:     data/gone-legacy.tsv (slug <TAB> category) for build.py redirect_stubs - when _redirects is full."""
+default:     data/gone-legacy.tsv (slug <TAB> category) for build.py dead_product_rules (301s in _redirects)."""
 import json
 import re
 import sys

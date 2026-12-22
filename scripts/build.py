@@ -30,6 +30,7 @@ import studie as ST  # noqa: E402
 import studie_data as SD  # noqa: E402
 import taxonomy as X  # noqa: E402
 import landings as LD  # noqa: E402
+import deploy as D  # noqa: E402
 import texts as TX  # noqa: E402
 
 APP = Path(__file__).resolve().parent.parent
@@ -39,7 +40,14 @@ ENV = os.environ.get("HRK_ENV", "staging")
 GA4 = os.environ.get("GA4_ID", "")
 INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY", "")
 MAX_PRODUCTS = int(os.environ.get("HRK_MAX_PRODUCTS", "0"))
-MAX_PAGES = 30
+# Cloudflare Workers FREE (account on Free since 22. 12. 2026, Kenny: stay free, fewer products is fine): 20 000 files per
+# Worker version and no new Workers (account at 100/100). Product pages are budgeted per Worker (deploy.worker_of: first
+# slug character -> hrackarium-s00 for 1-9 a-r, the main Worker for the rest); deploy.py refuses anything bigger.
+SHARD_OVERHEAD = 50                                                   # 404.html, _headers, _redirects + slack per shard
+MAIN_PRODUCTS = int(os.environ.get("HRK_MAIN_PRODUCTS", "9000"))     # product pages in the main Worker (it also holds ~6-7k other files)
+MIN_PER_CAT = 20             # every leaf category keeps its best products before the global fill
+LANDING_KEEP = 15            # content landing pages (kw2, gap, hand-written) keep this many of their products (>= index_min)
+MAX_PAGES = int(os.environ.get("HRK_MAX_PAGES", "5"))   # listing pagination: page 1 is indexed, the rest are noindex helpers (filters run on the JSON)
 JSON_ITEMS = 2500
 E = R.E
 TODAY = date.today()
@@ -59,7 +67,7 @@ class Out:
     def __init__(self, state):
         self.hashes = state.setdefault("hash", {})
         self.lastmod = state.setdefault("lastmod", {})
-        self.changed, self.files, self.sitemap = [], 0, defaultdict(list)
+        self.changed, self.files, self.prod_files, self.sitemap = [], 0, 0, defaultdict(list)
         self.seen = set()
         self.script_hashes = set()      # CSP: our few inline scripts (consent bootstrap, a diagnostic page) are allowed by hash, not 'unsafe-inline'
 
@@ -69,6 +77,7 @@ class Out:
         data = content.encode() if isinstance(content, str) else content
         p.write_bytes(data)
         self.files += 1
+        self.prod_files += rel.lstrip("/").startswith("produkt/")
         if rel.endswith(".html") and b"<script" in data:
             for m in INLINE_SCRIPT.finditer(data):
                 self.script_hashes.add(base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode())
@@ -190,14 +199,26 @@ def main():
     log(f"{len(products)} products ({multi} in 2+ shops), {bad} price errors dropped, {new_slugs} new slugs")
 
     products.sort(key=pop_key)
-    for i, p in enumerate(products):
+    for p in products:
         p["nkey"] = X.slugify(p["name"])            # computed once: product pages compare it 400x each
-        p["page"] = not MAX_PRODUCTS or i < MAX_PRODUCTS
+        p["page"] = True
         p["index"] = len(p["offers"]) > 1 or len(p["desc"]) >= 120
+    caps = {w: D.LIMIT - SHARD_OVERHEAD for w in D.SHARDS}
+    caps[D.MAIN] = min(MAIN_PRODUCTS, D.LIMIT - 7000)
+    budget = min(sum(caps.values()), MAX_PRODUCTS or 10**9)
+    keep = select_products(products, state, budget, caps)
+    all_products = products
+    for p in all_products:
+        p["page"] = p["id"] in keep
+    products = [p for p in all_products if p["page"]]     # listings, landings, search and stats use only products that have a page
+    log(f"free plan: {len(products)} of {len(all_products)} products get a page (budget {budget}, per Worker {caps}: "
+        f"{dict(Counter(D.worker_of(p['slug']) for p in products))})")
     name_count = Counter(p["nkey"] for p in products)           # different products (EAN) with one name -> titles must still differ
     for p in products:
         p["dup"] = name_count[p["nkey"]] > 1
-    gone = C.gone_products(products, state, state.get("snap", {}))
+    gone = C.gone_products(all_products, state, state.get("snap", {}))     # live products without a page are not "gone"
+    priority = priority_urls()
+    gone = {pid: g for pid, g in gone.items() if f"/produkt/{g['slug']}/" in priority}   # a dead URL keeps a page only with search/404 evidence
 
     shop_meta = {s["id"]: {"name": s["name"], "color": s.get("color", "#888"), "domain": s["domain"],
                            **({"logo": s["logo"], "lw": s["lw"], "lh": s["lh"]} if s.get("logo") else {})} for s in shops}
@@ -351,6 +372,7 @@ def main():
                                    'Zkuste ji vyhledat nahoře, nebo začněte <a class="lnk" href="/">na úvodní stránce</a>.</p>'
                                    '<p><a class="btn" href="/kategorie/">Všechny kategorie</a></p><div id="nf-sugg" class="nf-sugg" hidden></div></div><img src="/img/ui/404.webp" alt="Robot nakukuje do prázdné truhly na hračky" width="640" height="472"></div>', noindex=True))
     write_search(out, products, by_top, series_pages, brand_pages, brand_name, lic_pages, landings, list(by_cat))
+    write_r404p(out, all_products, state)
 
     # ---------------- sitemaps, robots, headers, redirects
     sm = []
@@ -388,9 +410,11 @@ def main():
               "/*.xml\n  Cache-Control: public, max-age=3600\n"
               "/\n" + html_cache + preload + "/*/\n" + html_cache + preload +
               "/*\n" + sec + csp + noidx)
-    stubs = redirect_stubs(out, state.get("moved", {}))
-    log(f"redirect stubs: {stubs} dead product URLs -> their category (cap {C.REDIRECT_CAP})")
-    out.write("_redirects", redirects_file(out.seen))
+    dead = dead_product_rules(out, state.get("moved", {}), priority)
+    red = redirects_file(out.seen, dead)
+    stubs = red.count("\n/produkt/")
+    log(f"dead product URLs: {stubs} 301 rules to their category in _redirects (priority URLs only; the rest falls to the 404 page, which sends visitors to the nearest category)")
+    out.write("_redirects", red)
     if INDEXNOW_KEY:
         out.write(f"{INDEXNOW_KEY}.txt", INDEXNOW_KEY)
 
@@ -403,12 +427,61 @@ def main():
     (APP / "data/state/changed.txt").write_text("\n".join(out.changed))
     report = {"at": time.strftime("%Y-%m-%d %H:%M"), "env": ENV, "files": out.files, "products": len(products), "multi_shop": multi,
               "product_pages": sum(1 for p in products if p["page"]), "indexable_products": sum(1 for p in products if p["page"] and p["index"]),
-              "gone_pages": len(gone), "redirect_stubs": stubs, "categories": len(by_cat), "brands": len(brand_pages), "lego_series": len(series_pages),
+              "gone_pages": len(gone), "dead_301": stubs, "all_products": len(all_products), "files_main": out.files - out.prod_files, "files_products": out.prod_files, "categories": len(by_cat), "brands": len(brand_pages), "lego_series": len(series_pages),
               "characters": len(lic_pages), "gift_pages": len(gift), "changed": len(out.changed), "shops": present,
               "per_shop": dict(Counter(o["shop"] for p in products for o in p["offers"]))}
     json.dump(report, open(APP / "data/state/build-report.json", "w"), indent=1)
     log(json.dumps(report, ensure_ascii=False))
     log(f"built {out.files} files in {time.time() - t0:.0f}s")
+
+
+def priority_urls():
+    """Product URLs with outside evidence (GSC impressions, hits in the 404 logs): data/priority-urls.txt, refreshed from the workspace.
+    They keep a page (live product) or get a 301 (dead product) even when the file budget is tight."""
+    f = APP / "data/priority-urls.txt"
+    return {l.split()[0] for l in f.read_text().splitlines() if l.startswith("/")} if f.exists() else set()
+
+
+def select_products(products, state, budget, caps):
+    """Which products get a page within the Workers Free file budget. Order of preference:
+    1. products behind priority URLs (GSC impressions / 404 hits),
+    2. products that content landing pages (kw2, gap, hand-written) and guides show - those pages are SEO assets,
+    3. the best MIN_PER_CAT of every leaf category (coverage),
+    4. global fill by value: offers from more shops, image, indexable (2+ shops or a real description), kept yesterday (no churn), pop_key.
+    Near-identical variants (same normalised name) get one page. Returns the set of product ids."""
+    prev = set(state.get("kept", []))
+    pri = {u.split("/")[2] for u in priority_urls() if u.startswith("/produkt/")}
+    key = lambda p: (-min(len(p["offers"]), 3), 0 if p["img"] else 1, 0 if p["index"] else 1, 0 if p["id"] in prev else 1, pop_key(p))
+    keep, names, used = set(), set(), Counter()
+
+    def take(ps, n=None):
+        k = 0
+        for p in ps:
+            if len(keep) >= budget or (n is not None and k >= n):
+                return
+            w = D.worker_of(p["slug"])
+            if p["id"] in keep or p["nkey"] in names or used[w] >= caps[w]:
+                continue
+            keep.add(p["id"])
+            names.add(p["nkey"])
+            used[w] += 1
+            k += 1
+
+    take(sorted((p for p in products if p.get("slug") in pri), key=key))
+    landings, _ = LD.plan(products)
+    for L in landings:
+        if L["group"] not in ("lic-cat", "brand-cat", "vek"):
+            take(sorted(L["items"], key=key), LANDING_KEEP)
+    for g in LD.load_guides():
+        take(LD.guide_picks(products, g))
+    by_cat = defaultdict(list)
+    for p in products:
+        by_cat[p["cat"]].append(p)
+    for c in sorted(by_cat, key=lambda c: -len(by_cat[c])):
+        take(sorted(by_cat[c], key=key), MIN_PER_CAT)
+    take(sorted(products, key=key))
+    state["kept"] = sorted(keep)
+    return keep
 
 
 def stub_target(cat, slug, seen):
@@ -422,33 +495,23 @@ def stub_target(cat, slug, seen):
     return "/kategorie/", "Všechny kategorie"
 
 
-def redirect_stub(to, name):
-    """Instant meta refresh = a permanent redirect for Google; canonical to the target, noindex, no script (CSP hashes)."""
-    return ('<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Přesunuto' + SUFFIX + '</title><meta name="robots" content="noindex">'
-            f'<link rel="canonical" href="{E(BASE + to)}"><meta http-equiv="refresh" content="0;url={E(to)}"></head>'
-            f'<body><p>Tahle hračka už v nabídce není. Pokračujte na <a href="{E(to)}">{E(name)}</a>.</p></body></html>')
-
-
-def redirect_stubs(out, moved):
-    """Dead product URLs -> a tiny redirect page to the category (Kenny 22. 12. 2026: never a 404 for a product that was
-    on the site). Sources: data/gone-legacy.tsv (old product URLs from the 404 logs, scripts/legacy_gone.py) and
-    state["moved"] (catalogue products past GONE_DAYS, newest first). Not in sitemaps, not in listings, not in the
-    hash/lastmod state (written with out.write, not out.page); deploy.py shards them with the other /produkt/ pages.
-    The legacy URLs go first: they are real 404s with crawler traffic, catalogue products fill the rest of the cap."""
+def dead_product_rules(out, moved, priority):
+    """Dead product URLs -> their category (Kenny 22. 12. 2026). Workers Free leaves no room for a stub file per URL, so only
+    URLs with evidence get a real 301 in _redirects (no file cost, <= 2000 static rules): the old product URLs from the
+    404 logs (data/gone-legacy.tsv, scripts/legacy_gone.py) and moved catalogue products listed in data/priority-urls.txt.
+    Every other dead product URL answers 404 and the 404 page redirects the visitor to the nearest category
+    (/data/r404p.json: slug word -> category, one small file)."""
     legacy = APP / "data/gone-legacy.tsv"
     rows = [tuple(l.split("\t")[:2]) for l in legacy.read_text().splitlines() if l.strip() and not l.startswith("#")] if legacy.exists() else []
-    rows += [(s, v[0]) for s, v in sorted(moved.items(), key=lambda kv: -kv[1][1])]
-    n, done = 0, set()
+    rows += [(s, v[0]) for s, v in sorted(moved.items(), key=lambda kv: -kv[1][1]) if f"/produkt/{s}/" in priority]
+    rules, done = [], set()
     for slug, cat in rows:
         path = f"/produkt/{slug}/"
-        if n >= C.REDIRECT_CAP:
-            break
         if path in out.seen or slug in done or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,200}", slug):
             continue
         done.add(slug)
-        out.write(path + "index.html", redirect_stub(*stub_target(cat, slug, out.seen)))
-        n += 1
-    return n
+        rules.append(f"{path} {stub_target(cat, slug, out.seen)[0]} 301")
+    return rules
 
 
 def unlink_missing(seen):
@@ -469,12 +532,12 @@ def unlink_missing(seen):
     log(f"texts: removed dead internal links on {fixed} pages")
 
 
-def redirects_file(seen):
-    """Old hrackarium.cz URLs -> new pages. A target that does not exist in this build falls back to its parent / home."""
-    if not (APP / "data/redirects.txt").exists():
-        return ""
+def redirects_file(seen, extra=()):
+    """Old hrackarium.cz URLs -> new pages. A target that does not exist in this build falls back to its parent / home.
+    `extra`: dead product rules (lowest priority: cut first when the 2000 static rules would overflow)."""
     rules, src_seen = [], set()
-    for l in (APP / "data/redirects.txt").read_text().splitlines():
+    lines = (APP / "data/redirects.txt").read_text().splitlines() if (APP / "data/redirects.txt").exists() else []
+    for l in lines:
         if not l.strip() or l.startswith("#"):
             continue
         src, to, code = l.split()
@@ -490,6 +553,7 @@ def redirects_file(seen):
         rules.append(f"{src} {to} {code}")
     static = [r for r in rules if "*" not in r.split()[0]]
     dyn = [r for r in rules if "*" in r.split()[0]]
+    static += [r for r in extra if r.split()[0] not in src_seen][:max(0, 1990 - len(static))]
     if len(static) > 2000 or len(dyn) > 100:
         sys.exit("too many _redirects rules")
     return "# Generated by build.py (static rules first).\n" + "\n".join(static + dyn) + "\n"
@@ -1074,6 +1138,38 @@ def write_search(out, products, by_top, series, brands, brand_name, lic, landing
             buckets[k].append(row)
     for k, rows in buckets.items():
         out.write(f"data/s/{k}.json", json.dumps(rows[:4000], ensure_ascii=False, separators=(",", ":")))
+
+
+R404P_WORDS = 6000
+R404P_STOP = {"pro", "deti", "hracky", "hracka", "detske", "detsky", "set", "sada", "the", "and", "with", "cm", "ks", "dilku", "dilu", "let", "mesicu", "barva", "velka", "maly", "mala", "velky", "nova", "novy"}
+
+
+def write_r404p(out, all_products, state):
+    """/data/r404p.json for the 404 page: a dead /produkt/<slug>/ goes to its category. One small file instead of a page
+    per dropped product: slug word -> category (the words that point to one category in >= 50 % of the products we know:
+    live ones with or without a page, gone and moved ones); the first words (brand, series) weigh double."""
+    known = [(p["slug"], p["cat"]) for p in all_products if p.get("slug")]
+    known += [(g["slug"], g["cat"]) for g in state.get("gone", {}).values()] + [(s, v[0]) for s, v in state.get("moved", {}).items()]
+    target, votes = {}, defaultdict(Counter)
+    for slug, cat in known:
+        if cat not in target:
+            target[cat] = stub_target(cat, slug, out.seen)
+        for w in set(slug.split("-")):
+            if len(w) >= 3 and not w.isdigit() and w not in R404P_STOP:
+                votes[w][target[cat][0]] += 1
+    rows = []
+    for w, c in votes.items():
+        n = sum(c.values())
+        path, k = c.most_common(1)[0]
+        if n >= 3 and k / n >= 0.5 and path != "/kategorie/":
+            rows.append((n, w, path, min(99, int(k / n * 100))))
+    rows.sort(reverse=True)
+    names = dict(target.values())
+    cats = sorted({r[2] for r in rows[:R404P_WORDS]})
+    ci = {c: i for i, c in enumerate(cats)}
+    # "w": word -> category index * 100 + share of that category in % (the 404 script weighs votes by it)
+    out.write("data/r404p.json", json.dumps({"c": [[names.get(c, c), c] for c in cats], "w": {w: ci[path] * 100 + pct for _, w, path, pct in rows[:R404P_WORDS]}},
+                                             ensure_ascii=False, separators=(",", ":")))
 
 
 def llms_txt(stats, by_top, series):

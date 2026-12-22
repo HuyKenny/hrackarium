@@ -220,10 +220,28 @@
     part.sort(function (a, b) { return b.s - a.s || a.i - b.i; });
     return { best: best && best.e, other: part.slice(0, 6).map(function (x) { return x.e; }) };
   }
+  /* a dead product page: its slug words vote for a category (/data/r404p.json, built from every product we know) */
+  function productCat(m, url) {
+    var mm = /^\/produkt\/([a-z0-9-]+)/.exec(url), score = {}, best = -1, top = 0;
+    if (!mm || !m || !m.w) return null;
+    mm[1].split("-").forEach(function (w, pos) {
+      var v = m.w[w];
+      if (v === undefined) return;
+      var i = Math.floor(v / 100);
+      score[i] = (score[i] || 0) + (v % 100) / 100 * (pos < 2 ? 2 : 1);     /* brand / series words come first */
+    });
+    Object.keys(score).forEach(function (i) { if (score[i] > top) { top = score[i]; best = +i; } });
+    return top >= 0.9 ? m.c[best] : null;
+  }
   var e404 = $(".e404");
   if (e404) {
-    getJSON("/data/r404.json").then(function (idx) {
+    var isProd = /^\/produkt\//.test(location.pathname);
+    (isProd ? getJSON("/data/r404p.json").catch(function () { return null; }) : Promise.resolve(null)).then(function (pm) {
+      return getJSON("/data/r404.json").then(function (idx) { return [pm, idx]; });
+    }).then(function (both) {
+      var idx = both[1], pc = productCat(both[0], location.pathname);
       var r = nearest(idx, location.pathname), looped = false;
+      if (pc) r.best = pc;
       try { looped = !!sessionStorage.getItem("hrk-404"); } catch (e) { }
       if (r.best && r.best[1] !== location.pathname && !looped) {
         try { sessionStorage.setItem("hrk-404", location.pathname); } catch (e) { }

@@ -23,7 +23,7 @@ TODAY = date.today()
 DAY = TODAY.toordinal()
 GONE_DAYS = 45            # an out-of-stock product keeps its page ("momentálně nedostupné") this long, then a redirect stub
 REDIRECT_DAYS = 365       # ... then its URL is an instant redirect to its category this long (Kenny 22. 12. 2026), then 404
-REDIRECT_CAP = int(os.environ.get("HRK_REDIRECT_CAP", "20000"))   # stubs are files (Worker file limit): newest kept, oldest drop first
+REDIRECT_CAP = int(os.environ.get("HRK_REDIRECT_CAP", "20000"))   # size of state["moved"] (only priority URLs among them become 301s, build.py)
 HISTORY_DAYS = 120
 
 

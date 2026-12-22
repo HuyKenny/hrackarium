@@ -7,7 +7,9 @@ Static price comparison of toys from Czech e-shops (affiliate feeds from CJ, eHu
 - `scripts/catalog.py` — match offers across shops (EAN, set numbers), stable slugs, price history
 - `scripts/build.py` + `render.py` + `texts.py` — plain-Python static site generator → `dist/`
 - `scripts/deploy.py` — Cloudflare Workers **static assets only** (no Worker script, nothing billed per request);
-  product pages are split into shard Workers when one Worker would exceed 100 000 files
+  Workers Free since 22. 12. 2026: max 20 000 files per Worker and no new Workers, so the build picks the products that
+  fit (`HRK_WORKER_FILES`, default 18 500; product pages in `hrackarium-s00`, the rest in `hrackarium`) and
+  `deploy.py production --plan` checks the split before anything is uploaded
 - `.github/workflows/build.yml` — daily build in GitHub Actions
 
 ## Secrets
