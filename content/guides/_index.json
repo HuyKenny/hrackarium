@@ -1099,11 +1099,8 @@
    "/cestovni-hry/"
   ],
   "rules": {
-   "cat": [
-    "spolecenske-hry"
-   ],
    "any": [
-    "dostihy"
+    "dostihy a sazky"
    ]
   },
   "title": "Dostihy a sázky pravidla: peníze, koně, sázení",
