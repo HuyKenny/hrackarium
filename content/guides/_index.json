@@ -1051,5 +1051,43 @@
   },
   "title": "Počítač pro školáka: notebook, nebo sestava?",
   "date": "2026-11-29"
+ },
+ {
+  "slug": "pravidla-hry-v-kostky",
+  "h1": "Kostky: pravidla hry do 10 000, bodování a kdy riskovat",
+  "related": [
+   "/spolecenske-hry/",
+   "/rodinne-deskove-hry/",
+   "/cestovni-hry/"
+  ],
+  "rules": {
+   "cat": [
+    "spolecenske-hry"
+   ],
+   "any": [
+    "kostk",
+    "yahtzee"
+   ]
+  },
+  "title": "Kostky pravidla: bodování a hra do 10 000",
+  "date": "2026-12-24"
+ },
+ {
+  "slug": "mikado-pravidla-hry",
+  "h1": "Mikádo: pravidla hry, hodnota tyčinek a tipy na techniku",
+  "related": [
+   "/spolecenske-hry/",
+   "/drevene-spolecenske-hry/"
+  ],
+  "rules": {
+   "cat": [
+    "spolecenske-hry"
+   ],
+   "any": [
+    "mik[aá]do"
+   ]
+  },
+  "title": "Mikádo pravidla: jak se hraje a hodnota tyčinek",
+  "date": "2026-12-24"
  }
 ]

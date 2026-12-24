@@ -593,5 +593,21 @@
   "src": "https://images.pexels.com/photos/27177919/pexels-photo-27177919.jpeg",
   "alt": "Kluk sedí u psacího stolu se stolním počítačem, monitorem a klávesnicí",
   "q": "boy using computer at desk"
+ },
+ "pravidla-hry-v-kostky": {
+  "id": 8899971,
+  "by": "SHVETS production",
+  "page": "https://www.pexels.com/photo/a-person-holding-a-red-and-white-dices-8899971/",
+  "src": "https://images.pexels.com/photos/8899971/pexels-photo-8899971.jpeg",
+  "alt": "Dva lidé u stolu hází bílými a červenými kostkami",
+  "q": ""
+ },
+ "mikado-pravidla-hry": {
+  "id": 6955016,
+  "by": "kaboompics",
+  "page": "https://www.pexels.com/photo/women-having-conversation-while-playing-sticks-on-a-wooden-table-6955016/",
+  "src": "https://images.pexels.com/photos/6955016/pexels-photo-6955016.jpeg",
+  "alt": "Dvě hráčky vytahují tyčinky mikáda na dřevěném stole",
+  "q": ""
  }
 }
