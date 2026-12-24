@@ -1089,5 +1089,24 @@
   },
   "title": "Mikádo pravidla: jak se hraje a hodnota tyčinek",
   "date": "2026-12-24"
+ },
+ {
+  "slug": "dostihy-a-sazky-pravidla",
+  "h1": "Dostihy a sázky: pravidla, ceny koní a která stáj se vyplatí",
+  "related": [
+   "/rodinne-deskove-hry/",
+   "/spolecenske-hry/",
+   "/cestovni-hry/"
+  ],
+  "rules": {
+   "cat": [
+    "spolecenske-hry"
+   ],
+   "any": [
+    "dostihy"
+   ]
+  },
+  "title": "Dostihy a sázky pravidla: peníze, koně, sázení",
+  "date": "2026-12-24"
  }
 ]
