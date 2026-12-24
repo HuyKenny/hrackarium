@@ -1503,3 +1503,8 @@
 /lego-marvel-76343-epicky-souboj-hulkbuster-vs-hulk/ /lego/ 301
 /mattel-jursky-svet-mocni-mali-kousaci-pteranodon-jfc91/ /figurky-a-zviratka/dinosauri/ 301
 /lego-creator-31089-zavodni-model-sunset/ /lego/ 301
+# --- old URLs with GSC impressions (diagnosis 24. 12. 2026) ---
+/sachy/ /spolecenske-hry/deskove/ 301
+/ghostbusters/ /figurky-a-zviratka/akcni/ 301
+/znacka/albi/ /znacky/albi/ 301
+/znacka/lego-bags/ /znacky/lego/ 301
