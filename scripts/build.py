@@ -122,8 +122,8 @@ def write_json(out, S, key, items):
     return f"/data/l/{key}.json"
 
 
-def paged(out, S, path, items, render, group="listings", index=True, per=None):
-    pages = max(1, min(-(-len(items) // (per or R.PER_PAGE)), MAX_PAGES))
+def paged(out, S, path, items, render, group="listings", index=True, per=None, max_pages=None):
+    pages = max(1, min(-(-len(items) // (per or R.PER_PAGE)), max_pages or MAX_PAGES))
     for k in range(1, pages + 1):
         S.pg = (path, k, pages)
         S.pg_noindex = k == 1 and not index          # thin listing: noindex AND out of the sitemap (they must agree)
@@ -350,7 +350,9 @@ def main():
     for path, g in S.guides.items():
         out.page(path, guide_page(S, g, LD.guide_picks(products, g), out.seen), "guides")
     if S.guides:
-        paged(out, S, "/pruvodce/", list(S.guides.items()), lambda: guides_index(S, S.guides), "pages", per=BLOG_PER_PAGE)
+        # the blog lists every article, newest first; undated (oldest) ones keep the order of _index.json
+        blog = dict(sorted(S.guides.items(), key=lambda kv: kv[1].get("date") or "", reverse=True))
+        paged(out, S, "/pruvodce/", list(blog.items()), lambda: guides_index(S, blog), "pages", per=BLOG_PER_PAGE, max_pages=50)
 
     # ---------------- data studies (/studie/, content/studies): only aggregates of state["agg"]
     SITE = {"name": "Hračkárium.cz", "publisher": {"@type": "Organization", "name": "Hračkárium", "url": BASE + "/", "logo": BASE + "/favicon-512.png"}}
