@@ -1105,5 +1105,46 @@
   },
   "title": "Dostihy a sázky pravidla: peníze, koně, sázení",
   "date": "2026-12-24"
+ },
+ {
+  "slug": "sachy-pravidla",
+  "h1": "Šachy: pravidla, tahy figurek a jak vyhrát první partii",
+  "related": [
+   "/spolecenske-hry/",
+   "/cestovni-hry/",
+   "/rodinne-deskove-hry/"
+  ],
+  "rules": {
+   "cat": [
+    "spolecenske-hry"
+   ],
+   "any": [
+    "\\bsach"
+   ]
+  },
+  "title": "Šachy pravidla: tahy figurek, rošáda, mat",
+  "date": "2026-12-28"
+ },
+ {
+  "slug": "prsi-pravidla",
+  "h1": "Prší: pravidla karetní hry, speciální karty a varianty",
+  "related": [
+   "/spolecenske-hry/",
+   "/cestovni-hry/",
+   "/rodinne-deskove-hry/"
+  ],
+  "rules": {
+   "cat": [
+    "spolecenske-hry"
+   ],
+   "any": [
+    "\\bprsi\\b",
+    "mariasov",
+    "hraci karty",
+    "\\buno\\b"
+   ]
+  },
+  "title": "Prší pravidla: sedma, eso, svršek a varianty",
+  "date": "2026-12-28"
  }
 ]
