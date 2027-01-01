@@ -145,7 +145,7 @@ def generated_records(products, by_cat, reserved):
     # ---- Christmas, curated by what is compared in many shops (popular = safe gift)
     xm = {"parent": "/vanocni-darky/", "group": "vanoce", "icon": "party", "hubs": ["/darky/"]}
     recs += [
-        {"slug": "vanocni-darky", "h1": "Vánoční dárky pro děti 2026", "home": True, "parent": "/darky/", "group": "vanoce-hub", "icon": "party", "hubs": ["/darky/"],
+        {"slug": "vanocni-darky", "h1": "Vánoční dárky pro děti", "home": True, "parent": "/darky/", "group": "vanoce-hub", "icon": "party", "hubs": ["/darky/"],
          "_pred": lambda p: len(p["offers"]) >= 4 and p["age"] is not None and p["cat"].split("/")[0] not in ("fan-darky", "kostymy-a-party"), "min": 12},
         {**xm, "slug": "vanocni-darky/pro-kluky", "h1": "Vánoční dárky pro kluky", "_pred": lambda p: p["sex"] == "m" and len(p["offers"]) >= 3},
         {**xm, "slug": "vanocni-darky/pro-holky", "h1": "Vánoční dárky pro holky", "_pred": lambda p: p["sex"] == "f" and len(p["offers"]) >= 3},

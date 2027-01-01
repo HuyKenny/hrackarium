@@ -1,7 +1,7 @@
 [
  {
   "slug": "adventni-kalendare",
-  "h1": "Adventní kalendáře 2026",
+  "h1": "Adventní kalendáře",
   "parent": "/darky/",
   "group": "advent-hub",
   "home": true,
@@ -21,7 +21,7 @@
  },
  {
   "slug": "adventni-kalendare/lego",
-  "h1": "Adventní kalendáře LEGO 2026",
+  "h1": "Adventní kalendáře LEGO",
   "parent": "/adventni-kalendare/",
   "group": "advent",
   "icon": "party",
